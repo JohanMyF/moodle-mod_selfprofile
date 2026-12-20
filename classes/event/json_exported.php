@@ -4,7 +4,7 @@
 // Moodle is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
-// at your option any later version.
+// (at your option) any later version.
 //
 // Moodle is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -24,13 +24,10 @@
 
 namespace mod_selfprofile\event;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Event triggered when a teacher exports a SelfProfile JSON structure.
  */
 class json_exported extends \core\event\base {
-
     /**
      * Initialises event data.
      *

@@ -4,7 +4,7 @@
 // Moodle is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
-// at your option any later version.
+// (at your option) any later version.
 //
 // Moodle is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -139,7 +139,10 @@ if (optional_param('addstatement', 0, PARAM_BOOL)) {
             $messages[] = ['message' => get_string('invalidscoringdirection', 'mod_selfprofile'), 'type' => 'error'];
         } else if (trim($statementtext) === '') {
             $messages[] = ['message' => get_string('invalidstatementbuilder', 'mod_selfprofile'), 'type' => 'error'];
-        } else if ($DB->record_exists('selfprofile_statements', ['selfprofileid' => $selfprofile->id, 'importid' => $statementimportid])) {
+        } else if ($DB->record_exists('selfprofile_statements', [
+            'selfprofileid' => $selfprofile->id,
+            'importid' => $statementimportid,
+        ])) {
             $messages[] = ['message' => get_string('duplicatestatementid', 'mod_selfprofile'), 'type' => 'error'];
         } else {
             selfprofile_builder_add_statement($selfprofile, $category, $statementimportid, $statementtext, $scoringdirection);
@@ -165,7 +168,9 @@ if (optional_param('updatestatement', 0, PARAM_BOOL)) {
         $messages[] = ['message' => get_string('invalidstatementbuilder', 'mod_selfprofile'), 'type' => 'error'];
     } else {
         $opencategoryid = (int) $newcategory->id;
-        $statementimportid = selfprofile_builder_make_identifier($statementimportid !== '' ? $statementimportid : $statement->importid);
+        $statementimportid = selfprofile_builder_make_identifier(
+            $statementimportid !== '' ? $statementimportid : $statement->importid
+        );
 
         if ($statementimportid === '') {
             $statementimportid = selfprofile_builder_make_identifier($newcategory->shortname . '_' . $statement->id);
@@ -176,7 +181,14 @@ if (optional_param('updatestatement', 0, PARAM_BOOL)) {
         } else if (selfprofile_builder_statement_identifier_exists($selfprofile->id, $statementimportid, $statement->id)) {
             $messages[] = ['message' => get_string('duplicatestatementid', 'mod_selfprofile'), 'type' => 'error'];
         } else {
-            selfprofile_builder_update_statement($selfprofile, $statement, $newcategory, $statementimportid, $statementtext, $scoringdirection);
+            selfprofile_builder_update_statement(
+                $selfprofile,
+                $statement,
+                $newcategory,
+                $statementimportid,
+                $statementtext,
+                $scoringdirection
+            );
             $selfprofile = $DB->get_record('selfprofile', ['id' => $cm->instance], '*', MUST_EXIST);
             $messages[] = ['message' => get_string('statementupdated', 'mod_selfprofile'), 'type' => 'success'];
         }
@@ -230,7 +242,11 @@ if ($scaletext === '') {
 }
 
 $categories = $DB->get_records('selfprofile_categories', ['selfprofileid' => $selfprofile->id], 'sortorder ASC, id ASC');
-$statements = $DB->get_records('selfprofile_statements', ['selfprofileid' => $selfprofile->id, 'enabled' => 1], 'categoryid ASC, sortorder ASC, id ASC');
+$statements = $DB->get_records(
+    'selfprofile_statements',
+    ['selfprofileid' => $selfprofile->id, 'enabled' => 1],
+    'categoryid ASC, sortorder ASC, id ASC'
+);
 
 $statementsbycategory = [];
 foreach ($statements as $statement) {
@@ -259,7 +275,9 @@ $summarytable->data[] = [get_string('builderitems', 'mod_selfprofile'), count($s
 echo html_writer::table($summarytable);
 
 echo html_writer::start_tag('details', ['id' => 'selfprofile-scale-editor', 'class' => 'selfprofile-builder-details']);
-echo html_writer::tag('summary', get_string('editscale', 'mod_selfprofile') . ' (' . count($scale) . ')', ['class' => 'btn btn-primary btn-block text-left']);
+echo html_writer::tag('summary', get_string('editscale', 'mod_selfprofile') . ' (' . count($scale) . ')', [
+    'class' => 'btn btn-primary btn-block text-left',
+]);
 echo $OUTPUT->box_start('generalbox selfprofile-builder-scale');
 echo html_writer::tag('p', get_string('editscaleinstructions', 'mod_selfprofile'));
 
@@ -268,9 +286,20 @@ echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', '
 echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'savescale', 'value' => 1]);
 echo html_writer::tag('label', get_string('scalebuilder', 'mod_selfprofile'), ['for' => 'id_scaletext']);
 echo html_writer::empty_tag('br');
-echo html_writer::tag('textarea', s($scaletext), ['id' => 'id_scaletext', 'name' => 'scaletext', 'rows' => 6, 'cols' => 80, 'class' => 'form-control']);
+echo html_writer::tag('textarea', s($scaletext), [
+    'id' => 'id_scaletext',
+    'name' => 'scaletext',
+    'rows' => 6,
+    'cols' => 80,
+    'class' => 'form-control',
+]);
 echo html_writer::tag('p', get_string('scalebuilderexample', 'mod_selfprofile'), ['class' => 'form-text text-muted']);
-echo html_writer::empty_tag('input', ['type' => 'submit', 'value' => get_string('savescale', 'mod_selfprofile'), 'class' => 'btn btn-primary']);
+echo html_writer::empty_tag('input', [
+    'type' => 'submit',
+    'value' => get_string('savescale',
+    'mod_selfprofile'),
+    'class' => 'btn btn-primary',
+]);
 echo html_writer::end_tag('form');
 
 echo $OUTPUT->box_end();
@@ -293,9 +322,12 @@ if (empty($categories)) {
         }
 
         echo html_writer::start_tag('details', $detailsattrs);
-        $itemlabel = count($categorystatements) === 1 ? get_string('builderitem', 'mod_selfprofile') : get_string('builderitems', 'mod_selfprofile');
+        $itemlabel = count($categorystatements) === 1 ?
+                get_string('builderitem', 'mod_selfprofile') : get_string('builderitems', 'mod_selfprofile');
         $categorysummary = format_string($category->name) . ' (' . count($categorystatements) . ' ' . $itemlabel . ')';
-        echo html_writer::tag('summary', $categorysummary, ['class' => 'btn btn-info btn-block text-left selfprofile-category-summary']);
+        echo html_writer::tag('summary', $categorysummary, [
+            'class' => 'btn btn-info btn-block text-left selfprofile-category-summary',
+        ]);
         echo selfprofile_builder_render_category_delete_form($formurl, $category, count($categorystatements));
 
         echo $OUTPUT->box_start('generalbox selfprofile-builder-category');
@@ -304,10 +336,19 @@ if (empty($categories)) {
             echo html_writer::tag('p', s($category->description));
         }
 
-        echo html_writer::tag('p', get_string('categoryid', 'mod_selfprofile') . ': ' . s($category->shortname), ['class' => 'text-muted']);
+        echo html_writer::tag('p', get_string('categoryid', 'mod_selfprofile') . ': ' . s($category->shortname), [
+            'class' => 'text-muted',
+        ]);
 
         echo selfprofile_builder_render_category_edit_form($formurl, $category);
-        echo selfprofile_builder_render_statement_table_and_edit_forms($cm, $formurl, $category, $categorystatements, $categories, $editstatementid);
+        echo selfprofile_builder_render_statement_table_and_edit_forms(
+            $cm,
+            $formurl,
+            $category,
+            $categorystatements,
+            $categories,
+            $editstatementid
+        );
         echo selfprofile_builder_render_add_statement_form($formurl, $category);
 
         echo $OUTPUT->box_end();
@@ -347,18 +388,36 @@ function selfprofile_builder_render_category_edit_form(moodle_url $formurl, stdC
 
     $html .= html_writer::start_div('mb-3');
     $html .= html_writer::tag('label', get_string('categoryname', 'mod_selfprofile'));
-    $html .= html_writer::empty_tag('input', ['type' => 'text', 'name' => 'categoryname', 'class' => 'form-control', 'maxlength' => 255, 'required' => 'required', 'value' => s($category->name)]);
+    $html .= html_writer::empty_tag('input', [
+        'type' => 'text',
+        'name' => 'categoryname',
+        'class' => 'form-control',
+        'maxlength' => 255,
+        'required' => 'required',
+        'value' => s($category->name),
+    ]);
     $html .= html_writer::end_div();
 
     $html .= html_writer::start_div('mb-3');
     $html .= html_writer::tag('label', get_string('categoryid', 'mod_selfprofile'));
-    $html .= html_writer::empty_tag('input', ['type' => 'text', 'name' => 'categoryid', 'class' => 'form-control', 'maxlength' => 100, 'value' => s($category->shortname)]);
+    $html .= html_writer::empty_tag('input', [
+        'type' => 'text',
+        'name' => 'categoryid',
+        'class' => 'form-control',
+        'maxlength' => 100,
+        'value' => s($category->shortname),
+    ]);
     $html .= html_writer::tag('p', get_string('categoryid_helptext', 'mod_selfprofile'), ['class' => 'form-text text-muted']);
     $html .= html_writer::end_div();
 
     $html .= html_writer::start_div('mb-3');
     $html .= html_writer::tag('label', get_string('categorydescription', 'mod_selfprofile'));
-    $html .= html_writer::tag('textarea', s($category->description), ['name' => 'categorydescription', 'rows' => 3, 'cols' => 80, 'class' => 'form-control']);
+    $html .= html_writer::tag('textarea', s($category->description), [
+        'name' => 'categorydescription',
+        'rows' => 3,
+        'cols' => 80,
+        'class' => 'form-control',
+    ]);
     $html .= html_writer::end_div();
 
     $html .= html_writer::empty_tag('input', ['type' => 'submit', 'value' => get_string('save'), 'class' => 'btn btn-primary']);
@@ -377,6 +436,7 @@ function selfprofile_builder_render_category_edit_form(moodle_url $formurl, stdC
  * @param stdClass $category Category record.
  * @param array $statements Statements.
  * @param array $categories Categories.
+ * @param int $editstatementid Statement to expand, or zero for none.
  * @return string
  */
 function selfprofile_builder_render_statement_table_and_edit_forms(
@@ -394,7 +454,12 @@ function selfprofile_builder_render_statement_table_and_edit_forms(
     $forms = '';
 
     foreach ($statements as $statement) {
-        $forms .= selfprofile_builder_render_statement_edit_form($formurl, $statement, $categories, (int) $statement->id === $editstatementid);
+        $forms .= selfprofile_builder_render_statement_edit_form(
+            $formurl,
+            $statement,
+            $categories,
+            (int) $statement->id === $editstatementid
+        );
     }
 
     return $forms;
@@ -406,9 +471,15 @@ function selfprofile_builder_render_statement_table_and_edit_forms(
  * @param moodle_url $formurl Form URL.
  * @param stdClass $statement Statement record.
  * @param array $categories Category records.
+ * @param bool $open Whether to expand the edit panel.
  * @return string
  */
-function selfprofile_builder_render_statement_edit_form(moodle_url $formurl, stdClass $statement, array $categories, bool $open = false): string {
+function selfprofile_builder_render_statement_edit_form(
+    moodle_url $formurl,
+    stdClass $statement,
+    array $categories,
+    bool $open = false
+): string {
     $summary = selfprofile_builder_truncate_text((string) $statement->statement, 70);
     $directionkey = $statement->scoringdirection === 'reverse' ? 'scoringreverse' : 'scoringnormal';
     $summary .= ' — ' . get_string($directionkey, 'mod_selfprofile');
@@ -424,7 +495,9 @@ function selfprofile_builder_render_statement_edit_form(moodle_url $formurl, std
     }
 
     $html .= html_writer::start_tag('details', $detailsattrs);
-    $html .= html_writer::tag('summary', '▾ ' . $summary, ['class' => 'btn btn-outline-info btn-block text-left selfprofile-item-summary selfprofile-existing-item-summary']);
+    $html .= html_writer::tag('summary', '▾ ' . $summary, [
+        'class' => 'btn btn-outline-info btn-block text-left selfprofile-item-summary selfprofile-existing-item-summary',
+    ]);
     $html .= selfprofile_builder_render_statement_delete_form($formurl, $statement);
 
     $html .= html_writer::tag('p', get_string('movestatementhelp', 'mod_selfprofile'), ['class' => 'alert alert-info']);
@@ -446,12 +519,24 @@ function selfprofile_builder_render_statement_edit_form(moodle_url $formurl, std
 
     $html .= html_writer::start_div('mb-3');
     $html .= html_writer::tag('label', get_string('statementtext', 'mod_selfprofile'));
-    $html .= html_writer::tag('textarea', s($statement->statement), ['name' => 'statementtext', 'rows' => 3, 'cols' => 80, 'class' => 'form-control', 'required' => 'required']);
+    $html .= html_writer::tag('textarea', s($statement->statement), [
+        'name' => 'statementtext',
+        'rows' => 3,
+        'cols' => 80,
+        'class' => 'form-control',
+        'required' => 'required',
+    ]);
     $html .= html_writer::end_div();
 
     $html .= html_writer::start_div('mb-3');
     $html .= html_writer::tag('label', get_string('statementid', 'mod_selfprofile'));
-    $html .= html_writer::empty_tag('input', ['type' => 'text', 'name' => 'statementimportid', 'class' => 'form-control', 'maxlength' => 100, 'value' => s($statement->importid)]);
+    $html .= html_writer::empty_tag('input', [
+        'type' => 'text',
+        'name' => 'statementimportid',
+        'class' => 'form-control',
+        'maxlength' => 100,
+        'value' => s($statement->importid),
+    ]);
     $html .= html_writer::tag('p', get_string('statementid_helptext', 'mod_selfprofile'), ['class' => 'form-text text-muted']);
     $html .= html_writer::end_div();
 
@@ -559,7 +644,10 @@ function selfprofile_builder_render_add_statement_form(moodle_url $formurl, stdC
     $html = '';
 
     $html .= html_writer::start_tag('details', ['class' => 'selfprofile-builder-details selfprofile-add-statement-details']);
-    $html .= html_writer::tag('summary', '+ ' . get_string('addstatementtocategory', 'mod_selfprofile', format_string($category->name)), ['class' => 'btn btn-outline-info btn-block text-left selfprofile-item-summary']);
+    $addlabel = get_string('addstatementtocategory', 'mod_selfprofile', format_string($category->name));
+    $html .= html_writer::tag('summary', '+ ' . $addlabel, [
+        'class' => 'btn btn-outline-info btn-block text-left selfprofile-item-summary',
+    ]);
 
     $html .= html_writer::start_tag('form', ['method' => 'post', 'action' => $formurl . '#category-' . $category->id]);
     $html .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
@@ -568,12 +656,23 @@ function selfprofile_builder_render_add_statement_form(moodle_url $formurl, stdC
 
     $html .= html_writer::start_div('mb-3');
     $html .= html_writer::tag('label', get_string('statementtext', 'mod_selfprofile'));
-    $html .= html_writer::tag('textarea', '', ['name' => 'statementtext', 'rows' => 3, 'cols' => 80, 'class' => 'form-control', 'required' => 'required']);
+    $html .= html_writer::tag('textarea', '', [
+        'name' => 'statementtext',
+        'rows' => 3,
+        'cols' => 80,
+        'class' => 'form-control',
+        'required' => 'required',
+    ]);
     $html .= html_writer::end_div();
 
     $html .= html_writer::start_div('mb-3');
     $html .= html_writer::tag('label', get_string('statementid', 'mod_selfprofile'));
-    $html .= html_writer::empty_tag('input', ['type' => 'text', 'name' => 'statementimportid', 'class' => 'form-control', 'maxlength' => 100]);
+    $html .= html_writer::empty_tag('input', [
+        'type' => 'text',
+        'name' => 'statementimportid',
+        'class' => 'form-control',
+        'maxlength' => 100,
+    ]);
     $html .= html_writer::tag('p', get_string('statementid_helptext', 'mod_selfprofile'), ['class' => 'form-text text-muted']);
     $html .= html_writer::end_div();
 
@@ -610,8 +709,13 @@ function selfprofile_builder_render_add_statement_form(moodle_url $formurl, stdC
  */
 function selfprofile_builder_render_add_category_form(moodle_url $formurl): string {
     $html = '';
-    $html .= html_writer::start_tag('details', ['id' => 'selfprofile-add-category', 'class' => 'selfprofile-builder-details selfprofile-add-category-details']);
-    $html .= html_writer::tag('summary', '+ ' . get_string('addcategory', 'mod_selfprofile'), ['class' => 'btn btn-primary btn-block text-left']);
+    $html .= html_writer::start_tag('details', [
+        'id' => 'selfprofile-add-category',
+        'class' => 'selfprofile-builder-details selfprofile-add-category-details',
+    ]);
+    $html .= html_writer::tag('summary', '+ ' . get_string('addcategory', 'mod_selfprofile'), [
+        'class' => 'btn btn-primary btn-block text-left',
+    ]);
 
     $html .= html_writer::start_tag('form', ['method' => 'post', 'action' => $formurl . '#selfprofile-add-category']);
     $html .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
@@ -619,18 +723,34 @@ function selfprofile_builder_render_add_category_form(moodle_url $formurl): stri
 
     $html .= html_writer::start_div('mb-3');
     $html .= html_writer::tag('label', get_string('categoryname', 'mod_selfprofile'));
-    $html .= html_writer::empty_tag('input', ['type' => 'text', 'name' => 'categoryname', 'class' => 'form-control', 'maxlength' => 255, 'required' => 'required']);
+    $html .= html_writer::empty_tag('input', [
+        'type' => 'text',
+        'name' => 'categoryname',
+        'class' => 'form-control',
+        'maxlength' => 255,
+        'required' => 'required',
+    ]);
     $html .= html_writer::end_div();
 
     $html .= html_writer::start_div('mb-3');
     $html .= html_writer::tag('label', get_string('categoryid', 'mod_selfprofile'));
-    $html .= html_writer::empty_tag('input', ['type' => 'text', 'name' => 'categoryid', 'class' => 'form-control', 'maxlength' => 100]);
+    $html .= html_writer::empty_tag('input', [
+        'type' => 'text',
+        'name' => 'categoryid',
+        'class' => 'form-control',
+        'maxlength' => 100,
+    ]);
     $html .= html_writer::tag('p', get_string('categoryid_helptext', 'mod_selfprofile'), ['class' => 'form-text text-muted']);
     $html .= html_writer::end_div();
 
     $html .= html_writer::start_div('mb-3');
     $html .= html_writer::tag('label', get_string('categorydescription', 'mod_selfprofile'));
-    $html .= html_writer::tag('textarea', '', ['name' => 'categorydescription', 'rows' => 3, 'cols' => 80, 'class' => 'form-control']);
+    $html .= html_writer::tag('textarea', '', [
+        'name' => 'categorydescription',
+        'rows' => 3,
+        'cols' => 80,
+        'class' => 'form-control',
+    ]);
     $html .= html_writer::end_div();
 
     $html .= html_writer::empty_tag('input', ['type' => 'submit', 'value' => get_string('save'), 'class' => 'btn btn-primary']);
@@ -741,7 +861,7 @@ function selfprofile_builder_parse_scale_text(string $scaletext): array {
         return ['error' => 'invalidscalebuilder'];
     }
 
-    usort($scale, static function(array $a, array $b): int {
+    usort($scale, static function (array $a, array $b): int {
         return $a['value'] <=> $b['value'];
     });
 
@@ -810,7 +930,12 @@ function selfprofile_builder_save_scale(stdClass $selfprofile, array $scale): vo
  * @param string $categorydescription Category description.
  * @return int New category database id.
  */
-function selfprofile_builder_add_category(stdClass $selfprofile, string $categoryid, string $categoryname, string $categorydescription): int {
+function selfprofile_builder_add_category(
+    stdClass $selfprofile,
+    string $categoryid,
+    string $categoryname,
+    string $categorydescription
+): int {
     global $DB;
 
     $sortorder = (int) $DB->count_records('selfprofile_categories', ['selfprofileid' => $selfprofile->id]);
@@ -840,7 +965,13 @@ function selfprofile_builder_add_category(stdClass $selfprofile, string $categor
  * @param string $categorydescription Category description.
  * @return void
  */
-function selfprofile_builder_update_category(stdClass $selfprofile, stdClass $category, string $categoryid, string $categoryname, string $categorydescription): void {
+function selfprofile_builder_update_category(
+    stdClass $selfprofile,
+    stdClass $category,
+    string $categoryid,
+    string $categoryname,
+    string $categorydescription
+): void {
     global $DB;
 
     $record = new stdClass();
@@ -864,7 +995,13 @@ function selfprofile_builder_update_category(stdClass $selfprofile, stdClass $ca
  * @param string $scoringdirection Scoring direction.
  * @return void
  */
-function selfprofile_builder_add_statement(stdClass $selfprofile, stdClass $category, string $statementimportid, string $statementtext, string $scoringdirection): void {
+function selfprofile_builder_add_statement(
+    stdClass $selfprofile,
+    stdClass $category,
+    string $statementimportid,
+    string $statementtext,
+    string $scoringdirection
+): void {
     global $DB;
 
     $sortorder = (int) $DB->count_records('selfprofile_statements', [
@@ -976,48 +1113,14 @@ function selfprofile_builder_sync_config_from_database(int $selfprofileid): void
     global $DB;
 
     $selfprofile = $DB->get_record('selfprofile', ['id' => $selfprofileid], '*', MUST_EXIST);
-    
-if (optional_param('deletestatement', 0, PARAM_BOOL)) {
-    require_sesskey();
 
-    $statementdbid = required_param('statementdbid', PARAM_INT);
-    $statement = $DB->get_record('selfprofile_statements', ['id' => $statementdbid, 'selfprofileid' => $selfprofile->id]);
-
-    if (!$statement) {
-        $messages[] = ['message' => get_string('invalidstatementbuilder', 'mod_selfprofile'), 'type' => 'error'];
-    } else {
-        $opencategoryid = (int) $statement->categoryid;
-        $DB->delete_records('selfprofile_statements', ['id' => $statement->id, 'selfprofileid' => $selfprofile->id]);
-        selfprofile_builder_sync_config_from_database($selfprofile->id);
-        $selfprofile = $DB->get_record('selfprofile', ['id' => $cm->instance], '*', MUST_EXIST);
-        $messages[] = ['message' => get_string('itemdeleted', 'mod_selfprofile'), 'type' => 'success'];
-    }
-}
-
-if (optional_param('deletecategory', 0, PARAM_BOOL)) {
-    require_sesskey();
-
-    $categorydbid = required_param('categorydbid', PARAM_INT);
-    $category = $DB->get_record('selfprofile_categories', ['id' => $categorydbid, 'selfprofileid' => $selfprofile->id]);
-
-    if (!$category) {
-        $messages[] = ['message' => get_string('invalidcategorybuilder', 'mod_selfprofile'), 'type' => 'error'];
-    } else {
-        $transaction = $DB->start_delegated_transaction();
-        $DB->delete_records('selfprofile_statements', ['selfprofileid' => $selfprofile->id, 'categoryid' => $category->id]);
-        $DB->delete_records('selfprofile_categories', ['id' => $category->id, 'selfprofileid' => $selfprofile->id]);
-        $transaction->allow_commit();
-
-        selfprofile_builder_sync_config_from_database($selfprofile->id);
-        $selfprofile = $DB->get_record('selfprofile', ['id' => $cm->instance], '*', MUST_EXIST);
-        $opencategoryid = 0;
-        $messages[] = ['message' => get_string('categorydeleted', 'mod_selfprofile'), 'type' => 'success'];
-    }
-}
-
-$scale = selfprofile_builder_get_scale($selfprofile);
+    $scale = selfprofile_builder_get_scale($selfprofile);
     $categories = $DB->get_records('selfprofile_categories', ['selfprofileid' => $selfprofileid], 'sortorder ASC, id ASC');
-    $statements = $DB->get_records('selfprofile_statements', ['selfprofileid' => $selfprofileid, 'enabled' => 1], 'categoryid ASC, sortorder ASC, id ASC');
+    $statements = $DB->get_records(
+        'selfprofile_statements',
+        ['selfprofileid' => $selfprofileid, 'enabled' => 1],
+        'categoryid ASC, sortorder ASC, id ASC'
+    );
 
     $statementsbycategory = [];
     foreach ($statements as $statement) {

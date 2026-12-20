@@ -4,7 +4,7 @@
 // Moodle is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
-// at your option any later version.
+// (at your option) any later version.
 //
 // Moodle is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -21,8 +21,6 @@
  * @copyright  2026 Johan Venter
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-
-defined('MOODLE_INTERNAL') || die();
 
 /**
  * Adds a new SelfProfile activity instance.
@@ -121,7 +119,7 @@ function selfprofile_delete_instance(int $id): bool {
     );
 
     if (!empty($attemptids)) {
-        list($attemptsql, $attemptparams) = $DB->get_in_or_equal($attemptids, SQL_PARAMS_QM);
+        [$attemptsql, $attemptparams] = $DB->get_in_or_equal($attemptids, SQL_PARAMS_QM);
         $DB->delete_records_select('selfprofile_responses', 'attemptid ' . $attemptsql, $attemptparams);
     }
 
@@ -334,7 +332,7 @@ function selfprofile_build_json_from_teacher_fields(
         return ['error' => 'invalidscalebuilder', 'field' => 'scalebuilder'];
     }
 
-    usort($scale, static function(array $a, array $b): int {
+    usort($scale, static function (array $a, array $b): int {
         return $a['value'] <=> $b['value'];
     });
 

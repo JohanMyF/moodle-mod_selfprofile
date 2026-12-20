@@ -4,7 +4,7 @@
 // Moodle is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
-// at your option any later version.
+// (at your option) any later version.
 //
 // Moodle is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -30,7 +30,9 @@ namespace mod_selfprofile;
  * @coversNothing
  */
 final class sibling_test extends \advanced_testcase {
-    /** Confirm all expected tables exist. */
+    /**
+     * Confirm all expected tables exist.
+     */
     public function test_installed_tables(): void {
         global $DB;
         $manager = $DB->get_manager();
@@ -46,14 +48,18 @@ final class sibling_test extends \advanced_testcase {
         }
     }
 
-    /** Check the backup feature declaration. */
+    /**
+     * Check the backup feature declaration.
+     */
     public function test_backup_support(): void {
         global $CFG;
         require_once($CFG->dirroot . '/mod/selfprofile/lib.php');
         self::assertTrue(selfprofile_supports(FEATURE_BACKUP_MOODLE2));
     }
 
-    /** Exercise an activity rule. */
+    /**
+     * Exercise an activity rule.
+     */
     public function test_activity_rules(): void {
         global $CFG;
         require_once($CFG->dirroot . '/mod/selfprofile/lib.php');

@@ -4,15 +4,15 @@
 // Moodle is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
-// any later version.
+// (at your option) any later version.
 //
 // Moodle is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU General Public License for more details.
 //
 // You should have received a copy of the GNU General Public License
-// along with Moodle. If not, see <https://www.gnu.org/licenses/>.
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * Restore structure step for mod_selfprofile.
@@ -26,7 +26,6 @@
  * Defines the restore structure for a SelfProfile activity.
  */
 class restore_selfprofile_activity_structure_step extends restore_activity_structure_step {
-
     /**
      * Define restore structure.
      *
@@ -37,11 +36,17 @@ class restore_selfprofile_activity_structure_step extends restore_activity_struc
 
         $paths[] = new restore_path_element('selfprofile', '/activity/selfprofile');
         $paths[] = new restore_path_element('selfprofile_category', '/activity/selfprofile/categories/category');
-        $paths[] = new restore_path_element('selfprofile_statement', '/activity/selfprofile/categories/category/statements/statement');
+        $paths[] = new restore_path_element(
+            'selfprofile_statement',
+            '/activity/selfprofile/categories/category/statements/statement'
+        );
 
         if ($this->get_setting_value('userinfo')) {
             $paths[] = new restore_path_element('selfprofile_attempt', '/activity/selfprofile/attempts/attempt');
-            $paths[] = new restore_path_element('selfprofile_response', '/activity/selfprofile/attempts/attempt/responses/response');
+            $paths[] = new restore_path_element(
+                'selfprofile_response',
+                '/activity/selfprofile/attempts/attempt/responses/response'
+            );
         }
 
         return $this->prepare_activity_structure($paths);

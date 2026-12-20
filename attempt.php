@@ -4,7 +4,7 @@
 // Moodle is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
-// at your option any later version.
+// (at your option) any later version.
 //
 // Moodle is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -105,7 +105,7 @@ if (json_last_error() !== JSON_ERROR_NONE || !is_array($statementorder) || empty
     $DB->update_record('selfprofile_attempts', $attempt);
 }
 
-$statementorder = array_values(array_filter($statementorder, static function($statementid) use ($statements): bool {
+$statementorder = array_values(array_filter($statementorder, static function ($statementid) use ($statements): bool {
     return isset($statements[$statementid]);
 }));
 
@@ -340,7 +340,9 @@ $navbuttons = [];
 
 if ($position > 0) {
     $previousurl = new moodle_url('/mod/selfprofile/attempt.php', ['id' => $cm->id, 'position' => $position - 1]);
-    $navbuttons[] = html_writer::link($previousurl, get_string('previousstatement', 'mod_selfprofile'), ['class' => 'btn btn-secondary']);
+    $navbuttons[] = html_writer::link($previousurl, get_string('previousstatement', 'mod_selfprofile'), [
+        'class' => 'btn btn-secondary',
+    ]);
 }
 
 if ($position < ($total - 1)) {
