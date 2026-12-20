@@ -1,0 +1,20 @@
+{
+    "schema": "mod_selfprofile",
+    "schemaVersion": 2,
+    "name": "Reflection exercise",
+    "scale": [
+        {"value": 1, "label": "Never"},
+        {"value": 2, "label": "Rarely"},
+        {"value": 3, "label": "Sometimes"},
+        {"value": 4, "label": "Often"},
+        {"value": 5, "label": "Always"}
+    ],
+    "categories": [{
+        "id": "planning",
+        "name": "Planning",
+        "statements": [
+            {"id": "plan", "text": "I plan ahead.", "scoringdirection": "normal"},
+            {"id": "delay", "text": "I put off planning.", "scoringdirection": "reverse"}
+        ]
+    }]
+}
