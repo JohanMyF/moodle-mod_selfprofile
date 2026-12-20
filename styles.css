@@ -88,3 +88,27 @@
     color: #b00020;
     text-decoration: none;
 }
+
+
+/* Builder family alignment shared with PassionFinder. */
+.path-mod-selfprofile .selfprofile-builder-summary {
+    max-width: 34rem;
+    margin-bottom: 1rem;
+}
+
+.path-mod-selfprofile .selfprofile-builder-details {
+    margin-bottom: 0.6rem;
+}
+
+.path-mod-selfprofile .selfprofile-builder-details > summary.btn {
+    border-radius: 0.5rem;
+}
+
+.path-mod-selfprofile .selfprofile-builder-scale,
+.path-mod-selfprofile .selfprofile-builder-category {
+    margin-bottom: 0.9rem;
+}
+
+.path-mod-selfprofile .selfprofile-actions {
+    margin-top: 1rem;
+}

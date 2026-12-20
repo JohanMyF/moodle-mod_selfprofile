@@ -362,7 +362,7 @@ $settingsurl = new moodle_url('/course/modedit.php', ['update' => $cm->id, 'retu
 echo html_writer::div(
     html_writer::link($viewurl, get_string('viewactivity', 'mod_selfprofile'), ['class' => 'btn btn-secondary']) . ' ' .
     html_writer::link($settingsurl, get_string('editsettings', 'mod_selfprofile'), ['class' => 'btn btn-secondary']),
-    'selfprofile-actions'
+    'selfprofile-actions mt-3'
 );
 
 echo $OUTPUT->footer();
