@@ -26,14 +26,4 @@
  * Create an empty activity using the standard module defaults.
  */
 class mod_selfprofile_generator extends testing_module_generator {
-    /**
-     * Create a SelfProfile instance for a test course.
-     *
-     * @param array|stdClass|null $record Activity settings.
-     * @param array $options Course module options.
-     * @return stdClass Created activity.
-     */
-    public function create_instance($record = null, $options = []): stdClass {
-        return parent::create_instance($record, $options);
-    }
 }

@@ -139,10 +139,9 @@ if (optional_param('addstatement', 0, PARAM_BOOL)) {
             $messages[] = ['message' => get_string('invalidscoringdirection', 'mod_selfprofile'), 'type' => 'error'];
         } else if (trim($statementtext) === '') {
             $messages[] = ['message' => get_string('invalidstatementbuilder', 'mod_selfprofile'), 'type' => 'error'];
-        } else if ($DB->record_exists('selfprofile_statements', [
-            'selfprofileid' => $selfprofile->id,
-            'importid' => $statementimportid,
-        ])) {
+        } else if (
+            $DB->record_exists('selfprofile_statements', ['selfprofileid' => $selfprofile->id, 'importid' => $statementimportid])
+        ) {
             $messages[] = ['message' => get_string('duplicatestatementid', 'mod_selfprofile'), 'type' => 'error'];
         } else {
             selfprofile_builder_add_statement($selfprofile, $category, $statementimportid, $statementtext, $scoringdirection);
@@ -296,8 +295,7 @@ echo html_writer::tag('textarea', s($scaletext), [
 echo html_writer::tag('p', get_string('scalebuilderexample', 'mod_selfprofile'), ['class' => 'form-text text-muted']);
 echo html_writer::empty_tag('input', [
     'type' => 'submit',
-    'value' => get_string('savescale',
-    'mod_selfprofile'),
+    'value' => get_string('savescale', 'mod_selfprofile'),
     'class' => 'btn btn-primary',
 ]);
 echo html_writer::end_tag('form');
