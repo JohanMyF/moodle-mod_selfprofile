@@ -1,4 +1,4 @@
-@mod @mod_selfprofile
+@mod @mod_selfprofile @javascript
 Feature: Learners complete their own SelfProfile questionnaires
   As a learner
   I need my answers to be saved separately and scored correctly
