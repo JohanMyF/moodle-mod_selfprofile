@@ -135,6 +135,21 @@ class restore_selfprofile_activity_structure_step extends restore_activity_struc
             return;
         }
 
+        // The saved shuffled order contains statement IDs from the source course.
+        $order = json_decode($data->statementorderjson ?? '[]');
+        $restoredorder = [];
+        if (is_array($order)) {
+            foreach ($order as $oldstatementid) {
+                if (is_numeric($oldstatementid)) {
+                    $newstatementid = $this->get_mappingid('selfprofile_statement', (int)$oldstatementid);
+                    if ($newstatementid) {
+                        $restoredorder[] = (int)$newstatementid;
+                    }
+                }
+            }
+        }
+        $data->statementorderjson = json_encode($restoredorder);
+
         $newitemid = $DB->insert_record('selfprofile_attempts', $data);
         $this->set_mapping('selfprofile_attempt', $oldid, $newitemid);
     }
