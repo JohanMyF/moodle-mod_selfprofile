@@ -41,7 +41,7 @@ class backup_selfprofile_activity_task extends backup_activity_task {
      * Define backup steps.
      */
     protected function define_my_steps(): void {
-        $this->add_step(new backup_selfprofile_activity_structure_step('selfprofile_structure', 'selfprofile.xml'));
+        $this->add_step(new backup_selfprofile_structure_step('selfprofile_structure', 'selfprofile.xml'));
     }
 
     /**

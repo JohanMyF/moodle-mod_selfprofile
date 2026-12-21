@@ -24,11 +24,12 @@
 
 namespace mod_selfprofile;
 
+use PHPUnit\Framework\Attributes\CoversNothing;
+
 /**
  * Checks the installed activity and selected behaviour.
- *
- * @coversNothing
  */
+#[CoversNothing]
 final class sibling_test extends \advanced_testcase {
     /**
      * Confirm all expected tables exist.

@@ -340,9 +340,7 @@ if (empty($categories)) {
 
         echo selfprofile_builder_render_category_edit_form($formurl, $category);
         echo selfprofile_builder_render_statement_table_and_edit_forms(
-            $cm,
             $formurl,
-            $category,
             $categorystatements,
             $categories,
             $editstatementid
@@ -429,18 +427,14 @@ function selfprofile_builder_render_category_edit_form(moodle_url $formurl, stdC
 /**
  * Renders statement table and inline edit forms.
  *
- * @param stdClass $cm Course module.
  * @param moodle_url $formurl Form URL.
- * @param stdClass $category Category record.
  * @param array $statements Statements.
  * @param array $categories Categories.
  * @param int $editstatementid Statement to expand, or zero for none.
  * @return string
  */
 function selfprofile_builder_render_statement_table_and_edit_forms(
-    stdClass $cm,
     moodle_url $formurl,
-    stdClass $category,
     array $statements,
     array $categories,
     int $editstatementid = 0
@@ -456,7 +450,7 @@ function selfprofile_builder_render_statement_table_and_edit_forms(
             $formurl,
             $statement,
             $categories,
-            (int) $statement->id === $editstatementid
+            $editstatementid
         );
     }
 
@@ -469,14 +463,14 @@ function selfprofile_builder_render_statement_table_and_edit_forms(
  * @param moodle_url $formurl Form URL.
  * @param stdClass $statement Statement record.
  * @param array $categories Category records.
- * @param bool $open Whether to expand the edit panel.
+ * @param int $editstatementid Statement selected for editing.
  * @return string
  */
 function selfprofile_builder_render_statement_edit_form(
     moodle_url $formurl,
     stdClass $statement,
     array $categories,
-    bool $open = false
+    int $editstatementid
 ): string {
     $summary = selfprofile_builder_truncate_text((string) $statement->statement, 70);
     $directionkey = $statement->scoringdirection === 'reverse' ? 'scoringreverse' : 'scoringnormal';
@@ -488,7 +482,7 @@ function selfprofile_builder_render_statement_edit_form(
         'class' => 'selfprofile-builder-details selfprofile-edit-statement-details ml-3 mb-2',
     ];
 
-    if ($open) {
+    if ((int)$statement->id === $editstatementid) {
         $detailsattrs['open'] = 'open';
     }
 
@@ -824,63 +818,7 @@ function selfprofile_builder_scale_to_text(array $scale): string {
  * @return array
  */
 function selfprofile_builder_parse_scale_text(string $scaletext): array {
-    $scale = [];
-    $values = [];
-
-    foreach (preg_split('/\R/u', trim($scaletext)) as $line) {
-        $line = trim($line);
-
-        if ($line === '') {
-            continue;
-        }
-
-        $parts = array_map('trim', explode('|', $line, 2));
-
-        if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '' || !preg_match('/^-?\d+$/', $parts[0])) {
-            return ['error' => 'invalidscalebuilder'];
-        }
-
-        $value = (int) $parts[0];
-
-        if (isset($values[$value])) {
-            return ['error' => 'invalidscalebuilder'];
-        }
-
-        if (core_text::strlen($parts[1]) > 100) {
-            return ['error' => 'scalelabeltoolong'];
-        }
-
-        $values[$value] = true;
-
-        $scale[] = ['value' => $value, 'label' => clean_param($parts[1], PARAM_TEXT)];
-    }
-
-    if (count($scale) < 2 || count($scale) > 10) {
-        return ['error' => 'invalidscalebuilder'];
-    }
-
-    usort($scale, static function (array $a, array $b): int {
-        return $a['value'] <=> $b['value'];
-    });
-
-    $sortedvalues = array_column($scale, 'value');
-    $step = null;
-
-    for ($i = 1; $i < count($sortedvalues); $i++) {
-        $currentstep = $sortedvalues[$i] - $sortedvalues[$i - 1];
-
-        if ($currentstep <= 0) {
-            return ['error' => 'invalidscalebuilder'];
-        }
-
-        if ($step === null) {
-            $step = $currentstep;
-        } else if ($step !== $currentstep) {
-            return ['error' => 'invalidscalebuilder'];
-        }
-    }
-
-    return ['scale' => $scale];
+    return selfprofile_read_scale($scaletext, 'editor');
 }
 
 /**

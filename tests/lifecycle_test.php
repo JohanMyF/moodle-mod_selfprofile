@@ -24,11 +24,12 @@
 
 namespace mod_selfprofile;
 
+use PHPUnit\Framework\Attributes\CoversNothing;
+
 /**
  * Exercise the course and activity APIs on disposable data.
- *
- * @coversNothing
  */
+#[CoversNothing]
 final class lifecycle_test extends \advanced_testcase {
     /**
      * Create a course, instrument and partial learner response.

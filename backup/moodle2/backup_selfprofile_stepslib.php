@@ -25,7 +25,7 @@
 /**
  * Defines the backup structure for a SelfProfile activity.
  */
-class backup_selfprofile_activity_structure_step extends backup_activity_structure_step {
+class backup_selfprofile_structure_step extends backup_activity_structure_step {
     /**
      * Define the activity structure for backup.
      *

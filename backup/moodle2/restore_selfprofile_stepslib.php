@@ -25,7 +25,7 @@
 /**
  * Defines the restore structure for a SelfProfile activity.
  */
-class restore_selfprofile_activity_structure_step extends restore_activity_structure_step {
+class restore_selfprofile_structure_step extends restore_activity_structure_step {
     /**
      * Define restore structure.
      *

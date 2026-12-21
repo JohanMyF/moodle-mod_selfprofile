@@ -275,6 +275,280 @@ function selfprofile_get_draft_file_content(int $draftitemid): string {
 }
 
 /**
+ * Split a scale line, keeping any further pipes in the label.
+ *
+ * @param string $line Nonempty scale row.
+ * @param string $source Either editor or form.
+ * @return array Parsed row or validation error.
+ */
+function selfprofile_scale_row(string $line, string $source): array {
+    $parts = array_map('trim', explode('|', $line, 2));
+    if (count($parts) !== 2 || $parts[1] === '') {
+        return ['error' => 'invalidscalebuilder'];
+    }
+    $valid = $source === 'editor' ? preg_match('/^-?\d+$/', $parts[0]) : is_numeric($parts[0]);
+    if (!$valid) {
+        return ['error' => 'invalidscalebuilder'];
+    }
+    return ['value' => (int)$parts[0], 'label' => $parts[1]];
+}
+
+/**
+ * Check sorted scale spacing and size.
+ *
+ * @param array $values Sorted integer scale points.
+ * @return bool Whether the scale has two to ten equally spaced points.
+ */
+function selfprofile_even_scale(array $values): bool {
+    $count = count($values);
+    if ($count < 2 || $count > 10) {
+        return false;
+    }
+    $step = $values[1] - $values[0];
+    for ($i = 1; $i < $count; $i++) {
+        if ($values[$i] - $values[$i - 1] !== $step) {
+            return false;
+        }
+    }
+    return $step > 0;
+}
+
+/**
+ * Read a teacher scale using the original rules for each entry screen.
+ *
+ * @param string $text Scale rows.
+ * @param string $source Either editor or form.
+ * @return array Sorted scale or validation error.
+ */
+function selfprofile_read_scale(string $text, string $source): array {
+    $scale = [];
+    foreach (preg_split('/\R/u', trim($text)) as $line) {
+        $line = trim($line);
+        if ($line === '') {
+            continue;
+        }
+        $row = selfprofile_scale_row($line, $source);
+        if (isset($row['error']) || isset($scale[$row['value']])) {
+            return ['error' => 'invalidscalebuilder'];
+        }
+        if ($source === 'editor' && core_text::strlen($row['label']) > 100) {
+            return ['error' => 'scalelabeltoolong'];
+        }
+        $row['label'] = clean_param($row['label'], PARAM_TEXT);
+        $scale[$row['value']] = $row;
+    }
+    ksort($scale, SORT_NUMERIC);
+    if (!selfprofile_even_scale(array_keys($scale))) {
+        return ['error' => 'invalidscalebuilder'];
+    }
+    return ['scale' => array_values($scale)];
+}
+
+/**
+ * Decode the two supported statement formats.
+ *
+ * @param array $parts Fields in a statement line.
+ * @param string $categoryid Category identifier.
+ * @param int $position One-based position within the category.
+ * @return array Statement or validation error.
+ */
+function selfprofile_teacher_statement(array $parts, string $categoryid, int $position): array {
+    $directions = ['normal', 'reverse'];
+    if (in_array(strtolower($parts[2]), $directions, true)) {
+        $id = selfprofile_make_shortname($categoryid . '_' . $position);
+        $direction = strtolower($parts[2]);
+        $offset = 3;
+    } else {
+        if (count($parts) < 5) {
+            return ['error' => 'invalidinstrumentbuilder'];
+        }
+        $id = selfprofile_make_shortname($parts[2]);
+        $direction = strtolower($parts[3]);
+        $offset = 4;
+    }
+    if (!in_array($direction, $directions, true)) {
+        return ['error' => 'invalidscoringdirection'];
+    }
+    $text = clean_param(implode('|', array_slice($parts, $offset)), PARAM_TEXT);
+    if ($id === '' || $text === '') {
+        return ['error' => 'invalidinstrumentbuilder'];
+    }
+    return ['id' => $id, 'text' => $text, 'scoringdirection' => $direction];
+}
+
+/**
+ * Register the category before any of its statements are accepted.
+ *
+ * @param array $categories Existing categories.
+ * @param string $id Normalised category ID.
+ * @param array $parts Teacher-entered fields.
+ * @return string Error key or empty string.
+ */
+function selfprofile_add_teacher_category(array &$categories, string $id, array $parts): string {
+    if ($id === '' || isset($categories[$id])) {
+        return 'invalidinstrumentbuilder';
+    }
+    $categories[$id] = [
+        'id' => $id,
+        'name' => clean_param($parts[2], PARAM_TEXT),
+        'description' => clean_param($parts[3], PARAM_TEXT),
+        'statements' => [],
+    ];
+    return '';
+}
+
+/**
+ * Add one teacher-entered row to the ordered instrument.
+ *
+ * @param array $parts Trimmed fields.
+ * @param array $categories Categories in insertion order.
+ * @param array $seen Statement IDs already used across categories.
+ * @return string Error key or empty string.
+ */
+function selfprofile_add_teacher_row(array $parts, array &$categories, array &$seen): string {
+    if (count($parts) < 4) {
+        return 'invalidinstrumentbuilder';
+    }
+    $type = strtolower($parts[0]);
+    $id = selfprofile_make_shortname($parts[1]);
+    if ($type === 'category') {
+        return selfprofile_add_teacher_category($categories, $id, $parts);
+    }
+    if ($type !== 'statement' || !isset($categories[$id])) {
+        return 'invalidinstrumentbuilder';
+    }
+    $position = count($categories[$id]['statements']) + 1;
+    $item = selfprofile_teacher_statement($parts, $id, $position);
+    if (isset($item['error'])) {
+        return $item['error'];
+    }
+    if (isset($seen[$item['id']])) {
+        return 'invalidinstrumentbuilder';
+    }
+    $seen[$item['id']] = true;
+    $categories[$id]['statements'][] = $item;
+    return '';
+}
+
+/**
+ * Parse and validate categories in teacher-entered order.
+ *
+ * @param string $text Questionnaire lines.
+ * @return array Categories or validation error.
+ */
+function selfprofile_teacher_categories(string $text): array {
+    $categories = [];
+    $seen = [];
+    foreach (preg_split('/\R/u', trim($text)) as $line) {
+        if (trim($line) === '') {
+            continue;
+        }
+        $error = selfprofile_add_teacher_row(array_map('trim', explode('|', trim($line))), $categories, $seen);
+        if ($error !== '') {
+            return ['error' => $error];
+        }
+    }
+    if (!$categories) {
+        return ['error' => 'missingcategories'];
+    }
+    foreach ($categories as $category) {
+        if (!$category['statements']) {
+            return ['error' => 'missingstatements'];
+        }
+    }
+    return ['categories' => array_values($categories)];
+}
+
+/**
+ * Check an imported scale for valid and distinct numeric values.
+ *
+ * @param mixed $scale Decoded scale.
+ * @return bool Whether all labels and values are present and valid.
+ */
+function selfprofile_valid_json_scale($scale): bool {
+    if (!is_array($scale) || count($scale) < 2 || count($scale) > 10) {
+        return false;
+    }
+    $seen = [];
+    foreach ($scale as $item) {
+        if (!isset($item->value, $item->label) || !is_numeric($item->value)) {
+            return false;
+        }
+        $value = (int)$item->value;
+        if (isset($seen[$value])) {
+            return false;
+        }
+        $seen[$value] = true;
+    }
+    return true;
+}
+
+/**
+ * Validate imported statements, enforcing uniqueness across categories.
+ *
+ * @param mixed $items Decoded statements.
+ * @param array $seen Statement IDs from the entire questionnaire.
+ * @return string Error key or empty string.
+ */
+function selfprofile_check_json_items($items, array &$seen): string {
+    if (!is_array($items) || !$items) {
+        return 'missingstatements';
+    }
+    foreach ($items as $item) {
+        if (empty($item->id) || empty($item->text)) {
+            return 'missingstatements';
+        }
+        $id = selfprofile_make_shortname($item->id);
+        if ($id === '' || isset($seen[$id])) {
+            return 'missingstatements';
+        }
+        $seen[$id] = true;
+    }
+    return '';
+}
+
+/**
+ * Check category identifiers and total questionnaire size.
+ *
+ * @param mixed $categories Decoded category list.
+ * @return string Error key or empty string.
+ */
+function selfprofile_check_json_categories($categories): string {
+    if (!is_array($categories) || !$categories || count($categories) > 40) {
+        return 'missingcategories';
+    }
+    $seen = [];
+    $items = [];
+    foreach ($categories as $category) {
+        $id = selfprofile_json_category_id($category, $seen);
+        if ($id === '') {
+            return 'missingcategories';
+        }
+        $seen[$id] = true;
+        $error = selfprofile_check_json_items($category->statements ?? null, $items);
+        if ($error !== '') {
+            return $error;
+        }
+    }
+    return count($items) > 500 ? 'toomanystatements' : '';
+}
+
+/**
+ * Read a category ID only when both required fields are available.
+ *
+ * @param mixed $category Decoded category.
+ * @param array $seen Previously encountered identifiers.
+ * @return string Normalised unique identifier or empty string.
+ */
+function selfprofile_json_category_id($category, array $seen): string {
+    if (empty($category->id) || empty($category->name)) {
+        return '';
+    }
+    $id = selfprofile_make_shortname($category->id);
+    return isset($seen[$id]) ? '' : $id;
+}
+
+/**
  * Builds schemaVersion 2 JSON from teacher-friendly text fields.
  *
  * Scale format:
@@ -299,153 +573,13 @@ function selfprofile_build_json_from_teacher_fields(
     string $scalebuilder,
     string $instrumentbuilder
 ): array {
-    $scale = [];
-    $scalevalues = [];
-
-    foreach (preg_split('/\R/u', trim($scalebuilder)) as $line) {
-        $line = trim($line);
-        if ($line === '') {
-            continue;
-        }
-
-        $parts = array_map('trim', explode('|', $line, 2));
-
-        if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '' || !is_numeric($parts[0])) {
-            return ['error' => 'invalidscalebuilder', 'field' => 'scalebuilder'];
-        }
-
-        $value = (int) $parts[0];
-
-        if (isset($scalevalues[$value])) {
-            return ['error' => 'invalidscalebuilder', 'field' => 'scalebuilder'];
-        }
-
-        $scalevalues[$value] = true;
-
-        $scale[] = [
-            'value' => $value,
-            'label' => clean_param($parts[1], PARAM_TEXT),
-        ];
+    $scale = selfprofile_read_scale($scalebuilder, 'form');
+    if (isset($scale['error'])) {
+        return $scale + ['field' => 'scalebuilder'];
     }
-
-    if (count($scale) < 2 || count($scale) > 10) {
-        return ['error' => 'invalidscalebuilder', 'field' => 'scalebuilder'];
-    }
-
-    usort($scale, static function (array $a, array $b): int {
-        return $a['value'] <=> $b['value'];
-    });
-
-    $values = array_column($scale, 'value');
-    $step = null;
-    for ($i = 1; $i < count($values); $i++) {
-        $currentstep = $values[$i] - $values[$i - 1];
-
-        if ($currentstep <= 0) {
-            return ['error' => 'invalidscalebuilder', 'field' => 'scalebuilder'];
-        }
-
-        if ($step === null) {
-            $step = $currentstep;
-        } else if ($step !== $currentstep) {
-            return ['error' => 'invalidscalebuilder', 'field' => 'scalebuilder'];
-        }
-    }
-
-    $categories = [];
-    $categoryorder = [];
-    $statementids = [];
-
-    foreach (preg_split('/\R/u', trim($instrumentbuilder)) as $line) {
-        $line = trim($line);
-        if ($line === '') {
-            continue;
-        }
-
-        $parts = array_map('trim', explode('|', $line));
-        $type = strtolower($parts[0] ?? '');
-
-        if ($type === 'category') {
-            if (count($parts) < 4) {
-                return ['error' => 'invalidinstrumentbuilder', 'field' => 'instrumentbuilder'];
-            }
-
-            $categoryid = selfprofile_make_shortname($parts[1]);
-
-            if ($categoryid === '' || isset($categories[$categoryid])) {
-                return ['error' => 'invalidinstrumentbuilder', 'field' => 'instrumentbuilder'];
-            }
-
-            $categories[$categoryid] = [
-                'id' => $categoryid,
-                'name' => clean_param($parts[2], PARAM_TEXT),
-                'description' => clean_param($parts[3], PARAM_TEXT),
-                'statements' => [],
-            ];
-            $categoryorder[] = $categoryid;
-            continue;
-        }
-
-        if ($type === 'statement') {
-            if (count($parts) < 4) {
-                return ['error' => 'invalidinstrumentbuilder', 'field' => 'instrumentbuilder'];
-            }
-
-            $categoryid = selfprofile_make_shortname($parts[1]);
-
-            if (!isset($categories[$categoryid])) {
-                return ['error' => 'invalidinstrumentbuilder', 'field' => 'instrumentbuilder'];
-            }
-
-            if (in_array(strtolower($parts[2]), ['normal', 'reverse'], true)) {
-                $direction = strtolower($parts[2]);
-                $text = implode('|', array_slice($parts, 3));
-                $statementid = selfprofile_make_shortname($categoryid . '_' . (count($categories[$categoryid]['statements']) + 1));
-            } else {
-                if (count($parts) < 5) {
-                    return ['error' => 'invalidinstrumentbuilder', 'field' => 'instrumentbuilder'];
-                }
-                $statementid = selfprofile_make_shortname($parts[2]);
-                $direction = strtolower($parts[3]);
-                $text = implode('|', array_slice($parts, 4));
-            }
-
-            if (!in_array($direction, ['normal', 'reverse'], true)) {
-                return ['error' => 'invalidscoringdirection', 'field' => 'instrumentbuilder'];
-            }
-
-            if ($statementid === '' || isset($statementids[$statementid])) {
-                return ['error' => 'invalidinstrumentbuilder', 'field' => 'instrumentbuilder'];
-            }
-
-            $statementids[$statementid] = true;
-            $text = clean_param($text, PARAM_TEXT);
-
-            if ($text === '') {
-                return ['error' => 'invalidinstrumentbuilder', 'field' => 'instrumentbuilder'];
-            }
-
-            $categories[$categoryid]['statements'][] = [
-                'id' => $statementid,
-                'text' => $text,
-                'scoringdirection' => $direction,
-            ];
-            continue;
-        }
-
-        return ['error' => 'invalidinstrumentbuilder', 'field' => 'instrumentbuilder'];
-    }
-
-    if (empty($categories)) {
-        return ['error' => 'missingcategories', 'field' => 'instrumentbuilder'];
-    }
-
-    $orderedcategories = [];
-    foreach ($categoryorder as $categoryid) {
-        if (empty($categories[$categoryid]['statements'])) {
-            return ['error' => 'missingstatements', 'field' => 'instrumentbuilder'];
-        }
-        $orderedcategories[] = $categories[$categoryid];
+    $instrument = selfprofile_teacher_categories($instrumentbuilder);
+    if (isset($instrument['error'])) {
+        return $instrument + ['field' => 'instrumentbuilder'];
     }
 
     $export = [
@@ -454,8 +588,8 @@ function selfprofile_build_json_from_teacher_fields(
         'name' => clean_param($name, PARAM_TEXT),
         'instructions' => clean_text($instructions),
         'resultpreamble' => clean_text($resultpreamble),
-        'scale' => $scale,
-        'categories' => $orderedcategories,
+        'scale' => $scale['scale'],
+        'categories' => $instrument['categories'],
         'metadata' => [
             'createdBy' => 'mod_selfprofile_form_builder',
             'containsStudentData' => false,
@@ -472,6 +606,16 @@ function selfprofile_build_json_from_teacher_fields(
 }
 
 /**
+ * Check the component and version of a decoded questionnaire.
+ *
+ * @param stdClass $decoded Decoded root object.
+ * @return bool Whether the schema is supported.
+ */
+function selfprofile_has_schema_v2(stdClass $decoded): bool {
+    return ($decoded->schema ?? null) === 'mod_selfprofile' && (int)($decoded->schemaVersion ?? 0) === 2;
+}
+
+/**
  * Validates schemaVersion 2 JSON.
  *
  * @param string $json Raw JSON.
@@ -480,83 +624,19 @@ function selfprofile_build_json_from_teacher_fields(
 function selfprofile_validate_schema_v2_json(string $json): string {
     $decoded = json_decode(trim($json));
 
-    if (json_last_error() !== JSON_ERROR_NONE || !is_object($decoded)) {
+    if (!is_object($decoded)) {
         return 'invalidjson';
     }
 
-    if (empty($decoded->schema) || $decoded->schema !== 'mod_selfprofile') {
+    if (!selfprofile_has_schema_v2($decoded)) {
         return 'invalidjsonschema';
     }
 
-    if (empty($decoded->schemaVersion) || (int) $decoded->schemaVersion !== 2) {
-        return 'invalidjsonschema';
-    }
-
-    if (empty($decoded->scale) || !is_array($decoded->scale) || count($decoded->scale) < 2 || count($decoded->scale) > 10) {
+    if (!selfprofile_valid_json_scale($decoded->scale ?? null)) {
         return 'missingscale';
     }
 
-    $scalevalues = [];
-    foreach ($decoded->scale as $scaleitem) {
-        if (!is_object($scaleitem) || !isset($scaleitem->value) || !isset($scaleitem->label) || !is_numeric($scaleitem->value)) {
-            return 'missingscale';
-        }
-
-        $value = (int) $scaleitem->value;
-        if (isset($scalevalues[$value])) {
-            return 'missingscale';
-        }
-        $scalevalues[$value] = true;
-    }
-
-    if (empty($decoded->categories) || !is_array($decoded->categories) || count($decoded->categories) > 40) {
-        return 'missingcategories';
-    }
-
-    $statementcount = 0;
-    $usedcategoryids = [];
-    $usedstatementids = [];
-
-    foreach ($decoded->categories as $category) {
-        if (!is_object($category) || empty($category->id) || empty($category->name)) {
-            return 'missingcategories';
-        }
-
-        $categoryid = selfprofile_make_shortname($category->id);
-        if ($categoryid === '' || isset($usedcategoryids[$categoryid])) {
-            return 'missingcategories';
-        }
-        $usedcategoryids[$categoryid] = true;
-
-        if (empty($category->statements) || !is_array($category->statements)) {
-            return 'missingstatements';
-        }
-
-        foreach ($category->statements as $statement) {
-            $statementcount++;
-
-            if (!is_object($statement) || empty($statement->id) || empty($statement->text)) {
-                return 'missingstatements';
-            }
-
-            $statementid = selfprofile_make_shortname($statement->id);
-            if ($statementid === '' || isset($usedstatementids[$statementid])) {
-                return 'missingstatements';
-            }
-            $usedstatementids[$statementid] = true;
-
-            $direction = selfprofile_clean_scoringdirection($statement->scoringdirection ?? 'normal');
-            if (!in_array($direction, ['normal', 'reverse'], true)) {
-                return 'invalidscoringdirection';
-            }
-        }
-    }
-
-    if ($statementcount > 500) {
-        return 'toomanystatements';
-    }
-
-    return '';
+    return selfprofile_check_json_categories($decoded->categories ?? null);
 }
 
 /**

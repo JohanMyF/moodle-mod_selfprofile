@@ -29,10 +29,9 @@ require_once($CFG->dirroot . '/mod/selfprofile/lib.php');
  * Renders a safe JSON import form for teachers.
  *
  * @param int $cmid Course module id.
- * @param bool $collapsed Whether to collapse the form by default.
  * @return string HTML.
  */
-function selfprofile_render_json_import_form(int $cmid, bool $collapsed = false): string {
+function selfprofile_render_json_import_form(int $cmid): string {
     $action = new moodle_url('/mod/selfprofile/view.php', ['id' => $cmid]);
 
     $inner = '';
@@ -72,16 +71,19 @@ function selfprofile_render_json_import_form(int $cmid, bool $collapsed = false)
     ]);
     $inner .= html_writer::end_tag('form');
 
-    if ($collapsed) {
-        return html_writer::tag(
-            'details',
-            html_writer::tag('summary', get_string('importjson', 'mod_selfprofile'), ['class' => 'btn btn-secondary']) .
-                html_writer::div($inner, 'mt-3'),
-            ['class' => 'selfprofile-json-import-details mt-3']
-        );
-    }
+    return $inner;
+}
 
-    return html_writer::div($inner, 'selfprofile-json-import mt-3');
+/**
+ * Wrap the import controls in a disclosure panel for a populated activity.
+ *
+ * @param int $cmid Course module id.
+ * @return string HTML.
+ */
+function selfprofile_collapsed_import(int $cmid): string {
+    $summary = html_writer::tag('summary', get_string('importjson', 'mod_selfprofile'), ['class' => 'btn btn-secondary']);
+    $body = html_writer::div(selfprofile_render_json_import_form($cmid), 'mt-3');
+    return html_writer::tag('details', $summary . $body, ['class' => 'selfprofile-json-import-details mt-3']);
 }
 
 $id = required_param('id', PARAM_INT);
@@ -172,7 +174,7 @@ if ($categorycount === 0 || $statementcount === 0) {
         if ($importerror !== '') {
             echo $OUTPUT->notification($importerror, 'error');
         }
-        echo selfprofile_render_json_import_form($cm->id);
+        echo html_writer::div(selfprofile_render_json_import_form($cm->id), 'selfprofile-json-import mt-3');
     }
 
     echo $OUTPUT->footer();
@@ -245,7 +247,7 @@ if (has_capability('mod/selfprofile:manage', $context)) {
     if ($importerror !== '') {
         echo $OUTPUT->notification($importerror, 'error');
     }
-    echo selfprofile_render_json_import_form($cm->id, true);
+    echo selfprofile_collapsed_import($cm->id);
 
     echo $OUTPUT->box_end();
 }

@@ -24,11 +24,12 @@
 
 namespace mod_selfprofile;
 
+use PHPUnit\Framework\Attributes\CoversNothing;
+
 /**
  * Exercise Moodle's actual restore controller.
- *
- * @coversNothing
  */
+#[CoversNothing]
 final class restore_test extends \advanced_testcase {
     /**
      * Restore an activity and return its database ID.

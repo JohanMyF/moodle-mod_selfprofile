@@ -27,12 +27,12 @@ namespace mod_selfprofile;
 use core_privacy\local\request\approved_contextlist;
 use core_privacy\local\request\writer;
 use mod_selfprofile\privacy\provider;
+use PHPUnit\Framework\Attributes\CoversNothing;
 
 /**
  * Check the activity using disposable courses and learners.
- *
- * @coversNothing
  */
+#[CoversNothing]
 final class functional_test extends \core_privacy\tests\provider_testcase {
     /**
      * Load the two-statement questionnaire.
@@ -186,5 +186,44 @@ final class functional_test extends \core_privacy\tests\provider_testcase {
         self::assertTrue($DB->record_exists('selfprofile_attempts', ['id' => $second]));
         self::assertTrue($DB->record_exists('selfprofile_responses', ['attemptid' => $second, 'scalevalue' => 1]));
         self::assertSame(2, $DB->count_records('selfprofile_statements', ['selfprofileid' => $activity->id]));
+    }
+
+    /**
+     * Verify sorted scales, both statement formats and embedded separators.
+     */
+    public function test_teacher_rows(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/mod/selfprofile/lib.php');
+        $rows = "category|plan|Planning|Practice\nstatement|plan|normal|One|two\nstatement|plan|late|reverse|Delay";
+        $result = selfprofile_build_json_from_teacher_fields('Demo', '', '', "3|High\n1|Low\n2|Middle", $rows);
+        self::assertArrayHasKey('json', $result);
+        self::assertSame('', selfprofile_validate_schema_v2_json($result['json']));
+        $data = json_decode($result['json']);
+        self::assertSame([1, 2, 3], array_column($data->scale, 'value'));
+        $items = $data->categories[0]->statements;
+        self::assertSame('plan_1', $items[0]->id);
+        self::assertSame('One|two', $items[0]->text);
+        self::assertSame('late', $items[1]->id);
+        self::assertSame('reverse', $items[1]->scoringdirection);
+    }
+
+    /**
+     * Preserve validation messages for uneven scales and invalid teacher rows.
+     */
+    public function test_teacher_errors(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/mod/selfprofile/lib.php');
+        $scale = "1|Low\n2|High";
+        $category = "category|plan|Planning|Practice\n";
+        $rows = $category . "statement|plan|x|normal|One\nstatement|plan|x|reverse|Two";
+        $duplicate = selfprofile_build_json_from_teacher_fields('Demo', '', '', $scale, $rows);
+        self::assertSame('invalidinstrumentbuilder', $duplicate['error']);
+        $invalid = $category . 'statement|plan|x|sideways|One';
+        $direction = selfprofile_build_json_from_teacher_fields('Demo', '', '', $scale, $invalid);
+        self::assertSame('invalidscoringdirection', $direction['error']);
+        $uneven = selfprofile_read_scale("1|A\n2|B\n4|C", 'editor');
+        self::assertSame('invalidscalebuilder', $uneven['error']);
+        $long = selfprofile_read_scale("1|A\n2|" . str_repeat('b', 101), 'editor');
+        self::assertSame('scalelabeltoolong', $long['error']);
     }
 }

@@ -111,27 +111,73 @@ class provider implements
      * @param approved_contextlist $contextlist The approved context list.
      */
     public static function export_user_data(approved_contextlist $contextlist): void {
-        global $DB;
-
-        $contexts = $contextlist->get_contexts();
-
-        if (empty($contexts)) {
-            return;
-        }
-
-        $userid = $contextlist->get_user()->id;
-        $contextids = [];
-
-        foreach ($contexts as $context) {
+        $contextsbyid = [];
+        foreach ($contextlist->get_contexts() as $context) {
             if ($context->contextlevel === CONTEXT_MODULE) {
-                $contextids[] = $context->id;
+                $contextsbyid[$context->id] = $context;
             }
         }
-
-        if (empty($contextids)) {
+        if (!$contextsbyid) {
             return;
         }
+        $attempts = self::export_attempts(array_keys($contextsbyid), $contextlist->get_user()->id);
+        if (!$attempts) {
+            return;
+        }
+        $responsesbyattempt = self::export_responses(array_keys($attempts));
 
+        foreach ($attempts as $attempt) {
+            if (empty($contextsbyid[$attempt->contextid])) {
+                continue;
+            }
+
+            $exportresponses = self::format_responses($responsesbyattempt[$attempt->id] ?? []);
+            $data = (object) [
+                'status' => $attempt->status,
+                'statementorderjson' => $attempt->statementorderjson,
+                'timecreated' => transform::datetime($attempt->timecreated),
+                'timemodified' => transform::datetime($attempt->timemodified),
+                'timesubmitted' => $attempt->timesubmitted ? transform::datetime($attempt->timesubmitted) : null,
+                'responses' => $exportresponses,
+            ];
+
+            writer::with_context($contextsbyid[$attempt->contextid])->export_data(
+                [get_string('pluginname', 'selfprofile')],
+                $data
+            );
+        }
+    }
+
+    /**
+     * Format the learner's answers for a privacy export.
+     *
+     * @param array $responses Responses for one attempt.
+     * @return array Exportable data.
+     */
+    private static function format_responses(array $responses): array {
+        $exportresponses = [];
+
+        foreach ($responses as $response) {
+            $exportresponses[] = [
+                'category' => $response->categoryname,
+                'statement' => $response->statement,
+                'scalevalue' => $response->scalevalue,
+                'timecreated' => transform::datetime($response->timecreated),
+                'timemodified' => transform::datetime($response->timemodified),
+            ];
+        }
+        return $exportresponses;
+    }
+
+    /**
+     * Select attempts for the requested learner and approved modules only.
+     *
+     * @param array $contextids Approved module context IDs.
+     * @param int $userid Learner ID.
+     * @return array Attempts keyed by ID.
+     */
+    private static function export_attempts(array $contextids, int $userid): array {
+        global $DB;
         [$contextsql, $contextparams] = $DB->get_in_or_equal($contextids, SQL_PARAMS_NAMED, 'ctx');
 
         $attemptsql = "SELECT spa.id,
@@ -161,13 +207,17 @@ class provider implements
             'userid' => $userid,
         ]);
 
-        $attempts = $DB->get_records_sql($attemptsql, $attemptparams);
+        return $DB->get_records_sql($attemptsql, $attemptparams);
+    }
 
-        if (empty($attempts)) {
-            return;
-        }
-
-        $attemptids = array_keys($attempts);
+    /**
+     * Group exportable responses by approved attempt ID.
+     *
+     * @param array $attemptids Approved attempt IDs.
+     * @return array Responses by attempt.
+     */
+    private static function export_responses(array $attemptids): array {
+        global $DB;
         [$attemptidsql, $attemptidparams] = $DB->get_in_or_equal($attemptids, SQL_PARAMS_NAMED, 'attempt');
 
         $responsesql = "SELECT spr.id,
@@ -194,42 +244,7 @@ class provider implements
             $responsesbyattempt[$response->attemptid][] = $response;
         }
 
-        $contextsbyid = [];
-        foreach ($contexts as $context) {
-            $contextsbyid[$context->id] = $context;
-        }
-
-        foreach ($attempts as $attempt) {
-            if (empty($contextsbyid[$attempt->contextid])) {
-                continue;
-            }
-
-            $exportresponses = [];
-
-            foreach ($responsesbyattempt[$attempt->id] ?? [] as $response) {
-                $exportresponses[] = [
-                    'category' => $response->categoryname,
-                    'statement' => $response->statement,
-                    'scalevalue' => $response->scalevalue,
-                    'timecreated' => transform::datetime($response->timecreated),
-                    'timemodified' => transform::datetime($response->timemodified),
-                ];
-            }
-
-            $data = (object) [
-                'status' => $attempt->status,
-                'statementorderjson' => $attempt->statementorderjson,
-                'timecreated' => transform::datetime($attempt->timecreated),
-                'timemodified' => transform::datetime($attempt->timemodified),
-                'timesubmitted' => $attempt->timesubmitted ? transform::datetime($attempt->timesubmitted) : null,
-                'responses' => $exportresponses,
-            ];
-
-            writer::with_context($contextsbyid[$attempt->contextid])->export_data(
-                [get_string('pluginname', 'selfprofile')],
-                $data
-            );
-        }
+        return $responsesbyattempt;
     }
 
     /**
