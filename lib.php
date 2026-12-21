@@ -26,7 +26,7 @@
  * Adds a new SelfProfile activity instance.
  *
  * @param stdClass $data Form data.
- * @param mod_selfprofile_mod_form|null $mform Moodle form.
+ * @param mod_selfprofile_mod_form|null $mform Optional Moodle form. All required values are supplied in $data.
  * @return int The new activity instance id.
  */
 function selfprofile_add_instance(stdClass $data, ?mod_selfprofile_mod_form $mform = null): int {
@@ -66,7 +66,7 @@ function selfprofile_add_instance(stdClass $data, ?mod_selfprofile_mod_form $mfo
  * Updates an existing SelfProfile activity instance.
  *
  * @param stdClass $data Form data.
- * @param mod_selfprofile_mod_form|null $mform Moodle form.
+ * @param mod_selfprofile_mod_form|null $mform Optional Moodle form. All required values are supplied in $data.
  * @return bool
  */
 function selfprofile_update_instance(stdClass $data, ?mod_selfprofile_mod_form $mform = null): bool {
@@ -154,32 +154,6 @@ function selfprofile_supports(string $feature): ?bool {
         default:
             return null;
     }
-}
-
-/**
- * Serves plugin files.
- *
- * This first version does not serve uploaded plugin files.
- *
- * @param stdClass $course Course record.
- * @param stdClass $cm Course module record.
- * @param context $context Context.
- * @param string $filearea File area.
- * @param array $args File arguments.
- * @param bool $forcedownload Whether the file should be forced to download.
- * @param array $options Additional options.
- * @return false
- */
-function selfprofile_pluginfile(
-    stdClass $course,
-    stdClass $cm,
-    context $context,
-    string $filearea,
-    array $args,
-    bool $forcedownload,
-    array $options = []
-): bool {
-    return false;
 }
 
 /**

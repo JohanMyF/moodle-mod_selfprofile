@@ -142,25 +142,6 @@ class mod_selfprofile_mod_form extends moodleform_mod {
             ];
         }
     }
-
-    /**
-     * Allows completion rules to be added later without breaking the form class.
-     *
-     * @return array
-     */
-    public function add_completion_rules(): array {
-        return [];
-    }
-
-    /**
-     * Validates custom completion rules.
-     *
-     * @param array $data Submitted form data.
-     * @return array
-     */
-    public function completion_rule_enabled($data): array {
-        return [];
-    }
 }
 
 /**
