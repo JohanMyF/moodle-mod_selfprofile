@@ -96,7 +96,7 @@ jobs:
         with:
           php-version: '8.3'
           extensions: mysqli, pgsql
-          ini-values: max_input_vars=5000, opcache.enable_cli=1
+          ini-values: max_input_vars=5000, opcache.enable_cli=1, opcache.jit=disable, opcache.jit_buffer_size=0
           coverage: ${{ matrix.suite == 'scale' && 'xdebug' || 'none' }}
 
       - name: Initialise Moodle Plugin CI
@@ -154,42 +154,56 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'quality') }}
         shell: bash
         run: |
-          moodle-plugin-ci phpmd
+          set -euo pipefail
+          moodle-plugin-ci phpmd 2>&1 | tee "$RUNNER_TEMP/metrics.log"
+          if grep -Ei 'VIOLATION.*(NPath complexity|Cyclomatic Complexity|lines of code|excessively long class names)' "$RUNNER_TEMP/metrics.log"; then
+            echo '::error::Review remaining complexity, length or class-name findings.'
+            exit 1
+          fi
 
       - name: PHPUnit - sibling
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'functional') }}
         shell: bash
         run: |
           cd moodle
-          vendor/bin/phpunit --fail-on-empty-test-suite --testdox public/mod/selfprofile/tests/sibling_test.php
+          vendor/bin/phpunit --fail-on-empty-test-suite --display-notices --display-phpunit-deprecations --testdox public/mod/selfprofile/tests/sibling_test.php
 
       - name: PHPUnit - functional
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'functional') }}
         shell: bash
         run: |
           cd moodle
-          vendor/bin/phpunit --fail-on-empty-test-suite --testdox public/mod/selfprofile/tests/functional_test.php
+          vendor/bin/phpunit --fail-on-empty-test-suite --display-notices --display-phpunit-deprecations --testdox public/mod/selfprofile/tests/functional_test.php
 
       - name: PHPUnit - restore
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'integrity') }}
         shell: bash
         run: |
           cd moodle
-          vendor/bin/phpunit --fail-on-empty-test-suite --testdox public/mod/selfprofile/tests/restore_test.php
+          vendor/bin/phpunit --fail-on-empty-test-suite --display-notices --display-phpunit-deprecations --testdox public/mod/selfprofile/tests/restore_test.php
 
       - name: PHPUnit - lifecycle
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'integrity') }}
         shell: bash
         run: |
           cd moodle
-          vendor/bin/phpunit --fail-on-empty-test-suite --testdox public/mod/selfprofile/tests/lifecycle_test.php
+          vendor/bin/phpunit --fail-on-empty-test-suite --display-notices --display-phpunit-deprecations --testdox public/mod/selfprofile/tests/lifecycle_test.php
 
       - name: PostgreSQL - complete plugin PHPUnit suite
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'postgres') }}
         shell: bash
         run: |
           cd moodle
-          vendor/bin/phpunit --fail-on-empty-test-suite --testdox public/mod/selfprofile/tests
+          vendor/bin/phpunit --test-suffix _test.php --fail-on-empty-test-suite --display-notices \
+            --display-phpunit-deprecations --testdox --log-junit "$RUNNER_TEMP/pgsql.xml" public/mod/selfprofile/tests
+          python3 - <<'CHECK'
+          import os, xml.etree.ElementTree as ET
+          cases = ET.parse(os.environ["RUNNER_TEMP"] + "/pgsql.xml").findall(".//testcase")
+          done = [case for case in cases if case.find("skipped") is None]
+          print("PostgreSQL test count", len(done))
+          if len(done) < 18:
+              raise SystemExit("Expected all 18 current SelfProfile tests to run.")
+          CHECK
 
       - name: Run learner journeys and accessibility checks
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'browser') }}
