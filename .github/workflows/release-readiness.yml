@@ -1,0 +1,430 @@
+name: SelfProfile release readiness
+on:
+  workflow_dispatch:
+  push:
+    branches: [siblings-review]
+    paths:
+      - '.github/workflows/release-readiness.yml'
+      - 'tests/fixtures/run-readiness.txt'
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: ${{ matrix.title }}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - suite: quality
+            title: '1 - Code quality'
+            db: mariadb
+          - suite: functional
+            title: '2 - Functional and privacy'
+            db: mariadb
+          - suite: browser
+            title: '3 - Firefox and accessibility'
+            db: mariadb
+          - suite: integrity
+            title: '4 - Restore and lifecycle'
+            db: mariadb
+          - suite: postgres
+            title: '5 - PostgreSQL compatibility'
+            db: pgsql
+          - suite: upgrade
+            title: '6 - Upgrade from 0.2.0'
+            db: mariadb
+          - suite: scale
+            title: '7 - Scale and import coverage'
+            db: mariadb
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      SUITE: ${{ matrix.suite }}
+    services:
+      postgres:
+        image: ${{ matrix.db == 'pgsql' && 'postgres:17' || '' }}
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=6
+      mariadb:
+        image: ${{ matrix.db == 'mariadb' && 'mariadb:11.8' || '' }}
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1'
+          MYSQL_CHARACTER_SET_SERVER: utf8mb4
+          MYSQL_COLLATION_SERVER: utf8mb4_unicode_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=6
+
+    steps:
+      - name: Check out selfprofile
+        uses: actions/checkout@v6
+        with:
+          path: plugin
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check branch contents and retain upgrade inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f plugin/tests/restore_test.php
+          test -f plugin/tests/lifecycle_test.php
+          test -f plugin/tests/fixtures/reflection.json
+          test -f plugin/tests/behat/accessibility.feature
+          cp plugin/tests/fixtures/reflection.json "$RUNNER_TEMP/instrument.json"
+          if [[ "$SUITE" == upgrade ]]; then
+            git -C plugin archive 29680a40acbd4f8b9adc002e9b109ddf3f45d206 > "$RUNNER_TEMP/old.tar"
+          fi
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli, pgsql
+          ini-values: max_input_vars=5000, opcache.enable_cli=1
+          coverage: ${{ matrix.suite == 'scale' && 'xdebug' || 'none' }}
+
+      - name: Initialise Moodle Plugin CI
+        run: |
+          composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci ^4
+          echo "$(cd ci/bin; pwd)" >> "$GITHUB_PATH"
+          echo "$(cd ci/vendor/bin; pwd)" >> "$GITHUB_PATH"
+          sudo locale-gen en_AU.UTF-8
+          echo "NVM_DIR=$HOME/.nvm" >> "$GITHUB_ENV"
+
+      - name: Install Moodle and selfprofile in the test environment
+        id: install
+        run: moodle-plugin-ci install --plugin ./plugin --db-host=127.0.0.1
+        env:
+          DB: ${{ matrix.db }}
+          MOODLE_BRANCH: MOODLE_502_STABLE
+
+      - name: PHP syntax
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'quality') }}
+        shell: bash
+        run: |
+          moodle-plugin-ci phplint
+
+      - name: Moodle coding standards
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'quality') }}
+        shell: bash
+        run: |
+          moodle-plugin-ci phpcs --max-warnings 0
+
+      - name: PHP documentation
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'quality') }}
+        shell: bash
+        run: |
+          moodle-plugin-ci phpdoc --max-warnings 0
+
+      - name: Plugin validation
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'quality') }}
+        shell: bash
+        run: |
+          moodle-plugin-ci validate
+
+      - name: Upgrade savepoints
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'quality') }}
+        shell: bash
+        run: |
+          moodle-plugin-ci savepoints
+
+      - name: JavaScript and CSS checks
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'quality') }}
+        shell: bash
+        run: |
+          moodle-plugin-ci grunt --max-lint-warnings 0
+
+      - name: PHP Mess Detector
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'quality') }}
+        shell: bash
+        run: |
+          moodle-plugin-ci phpmd
+
+      - name: PHPUnit - sibling
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'functional') }}
+        shell: bash
+        run: |
+          cd moodle
+          vendor/bin/phpunit --fail-on-empty-test-suite --testdox public/mod/selfprofile/tests/sibling_test.php
+
+      - name: PHPUnit - functional
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'functional') }}
+        shell: bash
+        run: |
+          cd moodle
+          vendor/bin/phpunit --fail-on-empty-test-suite --testdox public/mod/selfprofile/tests/functional_test.php
+
+      - name: PHPUnit - restore
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'integrity') }}
+        shell: bash
+        run: |
+          cd moodle
+          vendor/bin/phpunit --fail-on-empty-test-suite --testdox public/mod/selfprofile/tests/restore_test.php
+
+      - name: PHPUnit - lifecycle
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'integrity') }}
+        shell: bash
+        run: |
+          cd moodle
+          vendor/bin/phpunit --fail-on-empty-test-suite --testdox public/mod/selfprofile/tests/lifecycle_test.php
+
+      - name: PostgreSQL - complete plugin PHPUnit suite
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'postgres') }}
+        shell: bash
+        run: |
+          cd moodle
+          vendor/bin/phpunit --fail-on-empty-test-suite --testdox public/mod/selfprofile/tests
+
+      - name: Run learner journeys and accessibility checks
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.suite == 'browser') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q '@javascript' moodle/public/mod/selfprofile/tests/behat/learner_journey.feature
+          test -f moodle/public/mod/selfprofile/tests/behat/accessibility.feature
+          moodle-plugin-ci behat 2>&1 | tee "$RUNNER_TEMP/behat.log"
+          python3 - <<'PYTEST'
+          import os, pathlib, re
+          log = (pathlib.Path(os.environ['RUNNER_TEMP']) / 'behat.log').read_text()
+          log = re.sub(r'\x1b\[[0-9;]*m', '', log)
+          counts = re.findall(r'(\d+) scenarios? \((\d+) passed',log)
+          if not any(int(total) >= 9 and total == passed for total,passed in counts):
+              raise SystemExit('Check Behat log. Expected at least nine passing scenarios including accessibility.')
+          if re.search(r'Accessibility:\s+No', log, re.I):
+              raise SystemExit('Accessibility was disabled.')
+          PYTEST
+
+      - name: Create isolated database and prepare local measurements
+        if: ${{ matrix.suite == 'upgrade' || matrix.suite == 'scale' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd moodle
+          test -f admin/cli/install_database.php
+          test -f public/mod/selfprofile/version.php
+          mv config.php "$RUNNER_TEMP/ci-config.php"
+          if [[ "$SUITE" == upgrade ]]; then
+            mv public/mod/selfprofile "$RUNNER_TEMP/candidate-entry"
+            mkdir public/mod/selfprofile
+            tar -xf "$RUNNER_TEMP/old.tar" -C public/mod/selfprofile
+            grep -q '2026060101' public/mod/selfprofile/version.php
+          fi
+          php -r '$db = new mysqli("127.0.0.1","root",""); $db->query("CREATE DATABASE sp_review CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");'
+          mkdir -p "$RUNNER_TEMP/spdata"
+          cat > config.php <<'PHP'
+          <?php
+          unset($CFG);
+          global $CFG;
+          $CFG = new stdClass();
+          $CFG->dbtype = 'mariadb';
+          $CFG->dblibrary = 'native';
+          $CFG->dbhost = '127.0.0.1';
+          $CFG->dbname = 'sp_review';
+          $CFG->dbuser = 'root';
+          $CFG->dbpass = '';
+          $CFG->prefix = 'sp_';
+          $CFG->dboptions = ['dbcollation' => 'utf8mb4_unicode_ci'];
+          $CFG->wwwroot = 'http://localhost:8095';
+          $CFG->dataroot = getenv('RUNNER_TEMP') . '/spdata';
+          $CFG->admin = 'admin';
+          $CFG->noemailever = true;
+          require_once(__DIR__ . '/public/lib/setup.php');
+          PHP
+          php admin/cli/install_database.php --agree-license --adminpass="Aa1!$(openssl rand -hex 16)" --adminemail=admin@example.invalid --fullname=Review --shortname=Review
+
+          cat > "$RUNNER_TEMP/probe.php" <<'ENDPHP'
+          <?php
+          define('CLI_SCRIPT', true);
+          $root = getcwd();
+          $mode = $argv[1];
+          $perf = $mode === 'scale';
+          $base = realpath($root . '/public/mod/selfprofile');
+          if ($perf) {
+              if (!function_exists('xdebug_start_code_coverage')) {
+                  throw new RuntimeException('Xdebug coverage missing.');
+              }
+              xdebug_set_filter(XDEBUG_FILTER_CODE_COVERAGE, XDEBUG_PATH_INCLUDE, [$base . '/lib.php']);
+              xdebug_start_code_coverage(XDEBUG_CC_UNUSED | XDEBUG_CC_DEAD_CODE);
+          }
+          require $root . '/config.php';
+          require_once($CFG->dirroot . '/course/lib.php');
+          require_once($CFG->dirroot . '/course/modlib.php');
+          require_once($CFG->dirroot . '/user/lib.php');
+          require_once($base . '/lib.php');
+          if (!getenv('GITHUB_ACTIONS') || $CFG->dbname !== 'sp_review' || $CFG->dbhost !== '127.0.0.1') {
+              throw new RuntimeException('Expected disposable local CI database.');
+          }
+          \core\session\manager::set_user(get_admin());
+          function check_result($ok, $reason) {
+              if (!$ok) {
+                  throw new RuntimeException($reason);
+              }
+          }
+          function note_result($line) {
+              echo $line . PHP_EOL;
+              file_put_contents(getenv('GITHUB_STEP_SUMMARY'), $line . "\n\n", FILE_APPEND);
+          }
+          function saved_records() {
+              global $DB;
+              $state = [];
+              foreach (['selfprofile','selfprofile_categories','selfprofile_statements','selfprofile_attempts','selfprofile_responses'] as $table) {
+                  $state[$table] = $DB->get_records($table, [], 'id');
+              }
+              return json_encode($state, JSON_THROW_ON_ERROR);
+          }
+          $version = (int)get_config('mod_selfprofile', 'version');
+          $statefile = getenv('RUNNER_TEMP') . '/before.json';
+          if ($mode === 'verify') {
+              $plugin = new stdClass();
+              require $base . '/version.php';
+              check_result($version > 2026060101 && $version === (int)$plugin->version, 'Installed build is incorrect');
+              check_result(file_get_contents($statefile) === saved_records(), 'A stored activity, statement, attempt or response changed');
+              note_result("Upgraded 2026060101 to $version. All rows in the five plugin tables matched.");
+              exit(0);
+          }
+          if (!$perf) {
+              check_result($version === 2026060101, 'Old build was not installed');
+          }
+          $category = $DB->get_field_sql('SELECT MIN(id) FROM {course_categories}');
+          $course = create_course((object)['fullname' => 'Review class', 'shortname' => 'R6', 'category' => $category]);
+          $sample = json_decode(file_get_contents(getenv('RUNNER_TEMP') . '/instrument.json'));
+          if ($perf) {
+              $sample->categories = [];
+              for ($c = 1; $c <= 10; $c++) {
+                  $cat = (object)['id' => "cat$c", 'name' => "Category $c", 'statements' => []];
+                  for ($s = 1; $s <= 10; $s++) {
+                      $cat->statements[] = (object)['id' => "c{$c}s{$s}", 'text' => "Item $c/$s",
+                          'scoringdirection' => $s % 2 ? 'normal' : 'reverse'];
+                  }
+                  $sample->categories[] = $cat;
+              }
+          }
+          $mod = (object)['modulename' => 'selfprofile', 'module' => $DB->get_field('modules','id',['name'=>'selfprofile'], MUST_EXIST),
+              'course' => $course->id, 'section' => 0, 'name' => 'Review activity', 'visible' => 1, 'showresults' => 1,
+              'intro' => '', 'introformat' => FORMAT_HTML, 'jsonimport' => json_encode($sample, JSON_THROW_ON_ERROR)];
+          course_create_sections_if_missing($course, 0);
+          $created = add_moduleinfo($mod, $course);
+          $id = $created->instance;
+          $ids = array_keys($DB->get_records('selfprofile_statements', ['selfprofileid'=>$id], 'id'));
+          check_result(count($ids) === ($perf ? 100 : 2), 'Questionnaire import failed');
+          if ($perf) {
+              $lines = xdebug_get_code_coverage()[$base . '/lib.php'] ?? [];
+              xdebug_stop_code_coverage();
+              $hit = count(array_filter($lines, fn($v) => $v > 0));
+              $all = $hit + count(array_filter($lines, fn($v) => $v === -1));
+              check_result($hit && $all, 'No coverage recorded for lib.php');
+              note_result("Instrument creation and import coverage in lib.php: $hit / $all executable lines (Xdebug).");
+          }
+          $start = microtime(true);
+          $times = ['timecreated'=>time(), 'timemodified'=>time()];
+          $batch = [];
+          $limit = $perf ? 1000 : 2;
+          $manual = enrol_get_plugin('manual');
+          $instances = enrol_get_instances($course->id, true);
+          $instance = current(array_filter($instances, fn($e) => $e->enrol === 'manual'));
+          $role = $DB->get_field('role', 'id', ['shortname'=>'student'], MUST_EXIST);
+          check_result($instance && $manual, 'No manual enrolment method');
+          for ($i = 1; $i <= $limit; $i++) {
+              $uid = user_create_user((object)['username'=>"sample$i",'firstname'=>'Sample','lastname'=>"Learner$i",
+                  'email'=>"sample$i@example.invalid",'confirmed'=>1,'auth'=>'nologin','mnethostid'=>$CFG->mnet_localhost_id], false, false);
+              if (!$perf) {
+                  $manual->enrol_user($instance, $uid, $role);
+              }
+              $partial = !$perf && $i === 2;
+              $aid = $DB->insert_record('selfprofile_attempts', $times + ['selfprofileid'=>$id,'userid'=>$uid,
+                  'status'=>$partial ? 'inprogress':'submitted','statementorderjson'=>json_encode($ids),
+                  'timesubmitted'=>$partial ? null:time()]);
+              foreach ($ids as $sid) {
+                  $batch[] = $times + ['attemptid'=>$aid,'statementid'=>$sid,'scalevalue'=>5];
+                  if ($partial) {
+                      break;
+                  }
+              }
+              if (count($batch) >= 1000) {
+                  $DB->insert_records('selfprofile_responses', $batch);
+                  $batch = [];
+              }
+          }
+          if ($batch) {
+              $DB->insert_records('selfprofile_responses', $batch);
+          }
+          check_result($DB->count_records('selfprofile_attempts') === $limit, 'Wrong attempt count');
+          check_result($DB->count_records('selfprofile_responses') === ($perf ? 100000 : 3), 'Wrong response count');
+          if (!$perf) {
+              file_put_contents($statefile, saved_records());
+              note_result('Seeded one submitted and one unfinished attempt on 0.2.0.');
+              exit(0);
+          }
+          note_result(sprintf('Created 1,000 synthetic users and 100,000 responses in %.2f s.', microtime(true)-$start));
+          foreach (['report','results'] as $page) {
+              $source = file_get_contents("$base/$page.php");
+              check_result(preg_match('/\$sql\s*=\s*"(SELECT [^"]+)";/s', $source, $match), "Unable to locate SQL in $page");
+              $params = ['selfprofileid'=>$id];
+              if ($page === 'results') {
+                  $params += ['attemptid'=>$aid,'scalemin'=>1,'scalemax'=>5];
+              }
+              $timesms = [];
+              $reads = $DB->perf_get_reads();
+              for ($n=0; $n<5; $n++) {
+                  $start = microtime(true);
+                  $rows = $DB->get_records_sql($match[1], $params);
+                  $timesms[] = 1000*(microtime(true)-$start);
+                  check_result(count($rows) === ($page === 'report' ? 1000:10), "Wrong row count for $page");
+                  foreach ($rows as $row) {
+                      check_result((int)$row->responsecount === ($page === 'report' ? 100:10), 'Wrong count in report');
+                      if ($page === 'results') {
+                          check_result((float)$row->averagescore === 3.0, 'Wrong reverse score');
+                      }
+                  }
+              }
+              sort($timesms);
+              note_result(sprintf('%s SQL median %.2f ms over five executions, %d database reads.', $page, $timesms[2], $DB->perf_get_reads()-$reads));
+          }
+          note_result(sprintf('PHP peak allocated memory %.1f MiB.', memory_get_peak_usage(true)/1048576));
+          ENDPHP
+          php -l "$RUNNER_TEMP/probe.php"
+
+      - name: Seed old build then upgrade and compare all five tables
+        if: ${{ matrix.suite == 'upgrade' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd moodle
+          php "$RUNNER_TEMP/probe.php" seed
+          mv public/mod/selfprofile "$RUNNER_TEMP/old-selfprofile"
+          mv "$RUNNER_TEMP/candidate-entry" public/mod/selfprofile
+          test -f public/mod/selfprofile/tests/restore_test.php
+          php admin/cli/upgrade.php --non-interactive
+          php "$RUNNER_TEMP/probe.php" verify
+
+      - name: Measure 100000 responses and targeted line coverage
+        if: ${{ matrix.suite == 'scale' }}
+        shell: bash
+        run: |
+          cd moodle
+          XDEBUG_MODE=coverage php -d memory_limit=1024M "$RUNNER_TEMP/probe.php" scale
+
+      - name: Record the outcome
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          echo "### ${{ matrix.title }} — ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit \`$GITHUB_SHA\` · Moodle 5.2 · PHP 8.3 · ${{ matrix.db }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Installation: ${{ steps.install.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+
