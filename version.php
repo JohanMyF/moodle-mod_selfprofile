@@ -25,7 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'mod_selfprofile';
-$plugin->version = 2026122000;
+$plugin->version = 2026122100;
 $plugin->requires = 2024042200;
-$plugin->maturity = MATURITY_BETA;
-$plugin->release = '0.3.0-beta1';
+$plugin->maturity = MATURITY_RC;
+$plugin->release = '0.3.0-rc1';
