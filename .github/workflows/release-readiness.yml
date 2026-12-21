@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/release-readiness.yml'
       - 'tests/fixtures/run-readiness.txt'
+      - 'version.php'
 
 permissions:
   contents: read
@@ -442,3 +443,83 @@ jobs:
           echo "Commit \`$GITHUB_SHA\` · Moodle 5.2 · PHP 8.3 · ${{ matrix.db }}" >> "$GITHUB_STEP_SUMMARY"
           echo "Installation: ${{ steps.install.outcome }}" >> "$GITHUB_STEP_SUMMARY"
 
+  package:
+    name: Build SelfProfile installer after all seven checks
+    needs: review
+    if: ${{ success() && github.ref == 'refs/heads/siblings-review' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Package the tested revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 - <<'PY'
+          import os, re, subprocess, zipfile, pathlib, hashlib
+          root = pathlib.Path('.')
+          def git(*args):
+              return subprocess.check_output(['git', *args])
+          def field(key):
+              match = re.search(r'\$plugin->'+key+r'\s*=\s*([^;]+);', version)
+              if not match:
+                  raise SystemExit('Missing version field ' + key)
+              return match[1].strip().strip("'\"")
+          version = git('show', 'HEAD:version.php').decode()
+          if field('component') != 'mod_selfprofile':
+              raise SystemExit('Incorrect plugin')
+          release, build, maturity = field('release'), field('version'), field('maturity')
+          if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-(?:rc|beta)\d+)?',release):
+              raise SystemExit('Inspect the release name before packaging')
+          if not re.fullmatch(r'[0-9]{10}',build):
+              raise SystemExit('Unexpected build')
+          if (release,build,maturity) not in [
+              ('0.3.0-rc1','2026122100','MATURITY_RC'),('0.3.0','2026122101','MATURITY_STABLE')]:
+              raise SystemExit('Check RC or Stable version metadata')
+          changes = git('diff','--name-only','00346d8','HEAD','--','.',':(exclude).github/**').decode().splitlines()
+          if changes != ['version.php'] or field('requires') != '2024042200':
+              raise SystemExit('Check changes since Review 08: ' + str(changes))
+          paths = []
+          for entry in git('ls-tree','-rz','HEAD').split(b'\0'):
+              if not entry:
+                  continue
+              meta,name = entry.decode().split('\t',1)
+              if name.startswith(('.github/','tests/')) or name in ['.gitignore','.gitattributes']:
+                  continue
+              if not meta.startswith(('100644 ', '100755 ')) or name.endswith(('.mbz','.zip','.log')):
+                  raise SystemExit('Review unexpected repository item ' + name)
+              paths.append(name)
+          required = {'version.php','lib.php','mod_form.php','view.php','attempt.php','results.php',
+                      'builder.php','report.php','pdf.php','styles.css','lang/en/selfprofile.php',
+                      'db/install.xml','db/upgrade.php','db/access.php','classes/privacy/provider.php',
+                      'pix/icon.svg','readme.md','LICENSE'}
+          required.update('backup/moodle2/'+kind+'_selfprofile_'+suffix+'.php'
+                          for kind in ['backup','restore'] for suffix in ['activity_task.class','stepslib'])
+          if required.difference(paths):
+              raise SystemExit(str(required.difference(paths)))
+          out = root / ('selfprofile-'+release+'.zip')
+          with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as archive:
+              for name in sorted(paths):
+                  archive.writestr('selfprofile/'+name,git('show','HEAD:'+name))
+          with zipfile.ZipFile(out) as archive:
+              if archive.testzip() or archive.read('selfprofile/version.php').decode() != version:
+                  raise SystemExit('Archive verification failed')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as log:
+              print('###',out.name,build,maturity,file=log)
+              print('Source commit',os.environ['GITHUB_SHA'],file=log)
+              print('Files',len(paths),'SHA-256',hashlib.sha256(out.read_bytes()).hexdigest(),file=log)
+              print('Runtime and documentation changes since Review 08',changes or 'none',file=log)
+          PY
+      - name: Save the unopened Moodle ZIP
+        uses: actions/upload-artifact@v7
+        with:
+          path: selfprofile-*.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
